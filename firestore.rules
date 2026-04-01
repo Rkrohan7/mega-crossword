@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required, immutable)
+    //   - loginName: string (required)
+    //   - email: string (required, immutable)
+    //   - mobile: string (optional)
+    //   - totalPoints: number (required)
+    //   - currentLevel: number (required)
+    //   - solvedCells: number (required)
+    //   - rank: number (required)
+    //   - activeSessions: map (optional)
+    //
+    // Collection: crossword_progress
+    // Document ID: {userId}
+    // Fields:
+    //   - solvedCells: array (required)
+    //   - confirmedAnswers: map (required)
+    //   - currentLevel: number (required)
+    //   - errorsPerCell: map (optional)
+    //   - unlockedCells: array (optional)
+    //   - lastSaved: timestamp (required)
+    //
+    // Collection: leaderboard
+    // Document ID: {userId}
+    // Fields:
+    //   - userId: string (required, immutable)
+    //   - loginName: string (required)
+    //   - rank: number (required)
+    //   - solvedCells: number (required)
+    //   - totalPoints: number (required)
+    //   - date: timestamp (required)
+    //
+    // Collection: crosswords
+    // Document ID: {crosswordId}
+    // Fields:
+    //   - id: string (required)
+    //   - title: string (required)
+    //   - description: string (optional)
+    //   - rows: number (required)
+    //   - cols: number (required)
+    //   - grid: array of arrays (required)
+    //   - words: array of objects (required)
+    //   - authorId: string (required, immutable)
+    //   - authorName: string (optional)
+    //   - createdAt: timestamp (required, immutable)
+    //   - status: string (required, enum: ['draft', 'published'])
+    //   - difficulty: string (optional, enum: ['Easy', 'Medium', 'Hard', 'Expert'])
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true ||
+          request.auth.token.email == "admin@gmail.com" ||
+          (request.auth.token.email == "rohanravikadam@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'loginName', 'email', 'totalPoints', 'currentLevel', 'solvedCells', 'rank']) &&
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             isValidEmail(data.email) &&
+             data.totalPoints is number && data.totalPoints >= 0 &&
+             data.currentLevel is number && data.currentLevel >= 1 &&
+             data.solvedCells is number && data.solvedCells >= 0 &&
+             data.rank is number;
+    }
+
+    function isValidProgress(data) {
+      return hasRequiredFields(['solvedCells', 'confirmedAnswers', 'currentLevel', 'lastSaved']) &&
+             data.solvedCells is list &&
+             data.confirmedAnswers is map &&
+             data.currentLevel is number &&
+             data.lastSaved is timestamp;
+    }
+
+    function isValidLeaderboard(data) {
+      return hasRequiredFields(['userId', 'loginName', 'rank', 'solvedCells', 'totalPoints', 'date']) &&
+             data.userId == request.auth.uid &&
+             data.rank is number &&
+             data.solvedCells is number &&
+             data.totalPoints is number &&
+             data.date is timestamp;
+    }
+
+    function isValidCrossword(data) {
+      return hasRequiredFields(['id', 'title', 'rows', 'cols', 'grid', 'words', 'authorId', 'createdAt', 'status']) &&
+             data.id is string &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 100 &&
+             data.rows is number && data.rows > 0 && data.rows <= 100 &&
+             data.cols is number && data.cols > 0 && data.cols <= 100 &&
+             data.grid is list &&
+             data.words is list &&
+             data.authorId == request.auth.uid &&
+             data.createdAt is timestamp &&
+             data.status in ['draft', 'published'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated(); // Allow all users to see basic profiles for leaderboard
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data) && 
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.email == resource.data.email &&
+                       (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == resource.data.isAdmin) &&
+                       (!('status' in request.resource.data) || request.resource.data.status == resource.data.status)) || 
+                       isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /crossword_progress/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidProgress(request.resource.data);
+      allow update: if isOwner(userId) && isValidProgress(request.resource.data);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /leaderboard/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidLeaderboard(request.resource.data);
+      allow update: if isOwner(userId) && isValidLeaderboard(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /crosswords/{crosswordId} {
+      allow read: if true; // Publicly readable
+      allow create: if isAuthenticated() && isValidCrossword(request.resource.data);
+      allow update: if (isAdmin() || (isAuthenticated() && request.resource.data.authorId == resource.data.authorId)) && 
+                       isValidCrossword(request.resource.data) &&
+                       request.resource.data.authorId == resource.data.authorId &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+  }
+}

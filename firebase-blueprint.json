@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and stats",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique user ID from Firebase Auth" },
+        "loginName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "format": "email", "description": "User email address" },
+        "mobile": { "type": "string", "description": "User mobile number" },
+        "totalPoints": { "type": "number", "description": "Total points earned" },
+        "currentLevel": { "type": "number", "description": "Current level reached" },
+        "solvedCells": { "type": "number", "description": "Total cells solved" },
+        "rank": { "type": "number", "description": "Global leaderboard rank" },
+        "status": { "type": "string", "enum": ["active", "inactive"], "description": "User account status" },
+        "isAdmin": { "type": "boolean", "description": "Whether the user is an admin" },
+        "activeSessions": {
+          "type": "object",
+          "properties": {
+            "deviceId": { "type": "string" },
+            "lastSeen": { "type": "string", "format": "date-time" },
+            "location": { "type": "string" }
+          }
+        }
+      },
+      "required": ["uid", "loginName", "email", "totalPoints", "currentLevel", "solvedCells", "rank"]
+    },
+    "CrosswordProgress": {
+      "title": "CrosswordProgress",
+      "description": "User's progress on the crossword",
+      "type": "object",
+      "properties": {
+        "solvedCells": { "type": "array", "items": { "type": "string" }, "description": "List of solved cell coordinates" },
+        "confirmedAnswers": { "type": "object", "description": "Map of confirmed answers" },
+        "currentLevel": { "type": "number", "description": "Current level" },
+        "errorsPerCell": { "type": "object", "description": "Map of errors per cell" },
+        "unlockedCells": { "type": "array", "items": { "type": "string" }, "description": "List of unlocked cell coordinates" },
+        "lastSaved": { "type": "string", "format": "date-time", "description": "Last save timestamp" }
+      },
+      "required": ["solvedCells", "confirmedAnswers", "currentLevel", "lastSaved"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Entry in the global leaderboard",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the user" },
+        "loginName": { "type": "string", "description": "Display name of the user" },
+        "rank": { "type": "number", "description": "Rank position" },
+        "solvedCells": { "type": "number", "description": "Total cells solved" },
+        "totalPoints": { "type": "number", "description": "Total points earned" },
+        "date": { "type": "string", "format": "date-time", "description": "Timestamp of the entry" }
+      },
+      "required": ["userId", "loginName", "rank", "solvedCells", "totalPoints", "date"]
+    },
+    "Crossword": {
+      "title": "Crossword",
+      "description": "A crossword puzzle definition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "rows": { "type": "number" },
+        "cols": { "type": "number" },
+        "grid": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+        "words": { "type": "array", "items": { "type": "object" } },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Hard", "Expert"] }
+      },
+      "required": ["title", "rows", "cols", "grid", "words", "authorId", "createdAt", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles" },
+    "/crossword_progress/{userId}": { "schema": "CrosswordProgress", "description": "User progress tracking" },
+    "/leaderboard/{userId}": { "schema": "LeaderboardEntry", "description": "Leaderboard entries" },
+    "/crosswords/{crosswordId}": { "schema": "Crossword", "description": "Crossword puzzles" }
+  }
+}
